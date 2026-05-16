@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Ledger</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --g:#16a34a;--gl:#dcfce7;--gd:#14532d;
+  --r:#dc2626;--rl:#fee2e2;--rd:#7f1d1d;
+  --bg:#f8fafc;--w:#fff;
+  --s50:#f8fafc;--s100:#f1f5f9;--s200:#e2e8f0;
+  --s400:#94a3b8;--s500:#64748b;--s600:#475569;--s700:#334155;--s800:#1e293b;--s900:#0f172a;
+  --rr:12px;
+  --sh1:0 1px 3px rgba(0,0,0,.08),0 1px 2px rgba(0,0,0,.04);
+  --sh2:0 20px 60px rgba(0,0,0,.18);
+}
+html{font-size:16px}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--s800);min-height:100vh}
+
+/* ── Auth Guard ── */
+#guard{
+  position:fixed;inset:0;background:var(--s900);
+  display:flex;align-items:center;justify-content:center;z-index:9999;
+  transition:opacity .25s;
+}
+#guard.done{opacity:0;pointer-events:none}
+.g-spin{width:34px;height:34px;border:3px solid rgba(255,255,255,.15);border-top-color:var(--g);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── Login ── */
+#lp{min-height:100vh;display:none;align-items:center;justify-content:center;
+  background:linear-gradient(135deg,#0f172a 0%,#1e3a5f 50%,#14532d 100%);padding:24px;position:relative;overflow:hidden}
+#lp.on{display:flex}
+#lp::before{content:'';position:absolute;inset:0;
+  background:url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none'%3E%3Cg fill='%23fff' fill-opacity='.03'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")}
+.lcard{background:var(--w);border-radius:20px;padding:48px 44px;width:100%;max-width:440px;
+  box-shadow:var(--sh2);position:relative;z-index:1;animation:sup .5s cubic-bezier(.16,1,.3,1) both}
+@keyframes sup{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:translateY(0)}}
+.lbrand{text-align:center;margin-bottom:36px}
+.llogo{width:60px;height:60px;background:linear-gradient(135deg,var(--g),var(--gd));border-radius:16px;
+  display:inline-flex;align-items:center;justify-content:center;margin-bottom:16px;box-shadow:0 8px 24px rgba(22,163,74,.35)}
+.llogo svg{width:32px;height:32px;color:#fff}
+.lbrand h1{font-family:'Playfair Display',serif;font-size:28px;font-weight:800;
+  background:linear-gradient(135deg,var(--s900),var(--gd));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.lbrand p{color:var(--s500);font-size:14px;margin-top:4px}
+.fg{margin-bottom:20px}
+.fg label{display:block;font-size:13px;font-weight:600;color:var(--s700);margin-bottom:8px}
+.fg input{width:100%;padding:12px 16px;border:1.5px solid var(--s200);border-radius:10px;
+  font-family:'DM Sans',sans-serif;font-size:15px;color:var(--s800);background:var(--s50);outline:none;transition:all .2s}
+.fg input:focus{border-color:var(--g);background:#fff;box-shadow:0 0 0 3px rgba(22,163,74,.12)}
+.fg input::placeholder{color:var(--s400)}
+.lbtn{width:100%;padding:14px;background:linear-gradient(135deg,var(--g),var(--gd));color:#fff;border:none;
+  border-radius:10px;font-family:'DM Sans',sans-serif;font-size:16px;font-weight:600;cursor:pointer;
+  transition:all .2s;margin-top:8px;box-shadow:0 4px 14px rgba(22,163,74,.35)}
+.lbtn:hover{transform:translateY(-1px)}
+.lbtn:disabled{opacity:.6;cursor:not-allowed;transform:none}
+.lerr{background:var(--rl);color:var(--rd);border:1px solid #fca5a5;border-radius:8px;
+  padding:10px 14px;font-size:13px;margin-top:14px;display:none}
+.lnote{text-align:center;font-size:12px;color:var(--s400);margin-top:20px}
+.ldev{text-align:center;font-size:11.5px;color:var(--s400);margin-top:28px;padding-top:20px;border-top:1px solid var(--s100)}
+.ldev strong{color:var(--s600)}
+
+/* ── App ── */
+#ap{display:none}
+#ap.on{display:block}
+
+/* Nav */
+.tnav{background:#fff;border-bottom:1px solid var(--s200);padding:0 24px;height:62px;
+  display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;box-shadow:var(--sh1)}
+.nbrand{display:flex;align-items:center;gap:10px}
+.nlogo{width:36px;height:36px;background:linear-gradient(135deg,var(--g),var(--gd));border-radius:9px;display:flex;align-items:center;justify-content:center}
+.nlogo svg{width:20px;height:20px;color:#fff}
+.nbrand span{font-family:'Playfair Display',serif;font-size:20px;font-weight:800;
+  background:linear-gradient(135deg,var(--s900),var(--gd));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.nright{display:flex;align-items:center;gap:14px}
+.nuser{display:flex;align-items:center;gap:8px}
+.navt{width:32px;height:32px;background:linear-gradient(135deg,var(--gl),var(--g));border-radius:50%;
+  display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:var(--gd)}
+.nemail{font-size:13px;color:var(--s500);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nlout{padding:7px 14px;background:var(--s100);border:1px solid var(--s200);border-radius:8px;
+  font-size:13px;font-weight:500;color:var(--s600);cursor:pointer;transition:all .15s}
+.nlout:hover{background:var(--rl);color:var(--r);border-color:#fca5a5}
+
+/* Session banner */
+.sban{background:linear-gradient(90deg,#fef3c7,#fde68a);border-bottom:1px solid #fbbf24;
+  color:#92400e;padding:10px 24px;font-size:13px;font-weight:500;display:none;align-items:center;gap:8px}
+
+/* Layout */
+.amain{max-width:1200px;margin:0 auto;padding:24px 20px}
+
+/* Company bar */
+.cbar{background:#fff;border:1px solid var(--s200);border-radius:var(--rr);
+  padding:16px 20px;margin-bottom:20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;box-shadow:var(--sh1)}
+.cbar label{font-weight:600;font-size:14px;color:var(--s700);white-space:nowrap}
+.csel{flex:1;min-width:180px;padding:9px 14px;border:1.5px solid var(--s200);border-radius:8px;
+  font-family:'DM Sans',sans-serif;font-size:14px;color:var(--s800);background:var(--s50);cursor:pointer;outline:none;transition:border-color .2s}
+.csel:focus{border-color:var(--g)}
+.btnco{padding:9px 16px;background:linear-gradient(135deg,var(--g),var(--gd));color:#fff;border:none;
+  border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;box-shadow:0 2px 8px rgba(22,163,74,.25);transition:all .2s}
+.btnco:hover{transform:translateY(-1px)}
+
+/* Summary */
+.sgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:20px}
+@media(max-width:600px){.sgrid{grid-template-columns:1fr}}
+.scard{background:#fff;border-radius:var(--rr);padding:20px 22px;border:1px solid var(--s200);box-shadow:var(--sh1);position:relative;overflow:hidden}
+.scard::after{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.scard.cr::after{background:linear-gradient(90deg,var(--g),#4ade80)}
+.scard.db::after{background:linear-gradient(90deg,var(--r),#f87171)}
+.scard.bl::after{background:linear-gradient(90deg,#2563eb,#60a5fa)}
+.slbl{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--s400);margin-bottom:8px}
+.sval{font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:600}
+.scard.cr .sval{color:var(--g)}
+.scard.db .sval{color:var(--r)}
+.scard.bl .sval{color:#2563eb}
+.scard.bl.bpos .sval{color:var(--g)!important}
+.scard.bl.bneg .sval{color:var(--r)!important}
+.bind{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;padding:3px 8px;border-radius:20px;margin-top:6px}
+.bind.p{background:var(--gl);color:var(--gd)}
+.bind.n{background:var(--rl);color:var(--rd)}
+
+/* Entry panel */
+.epanel{background:#fff;border:1px solid var(--s200);border-radius:var(--rr);padding:24px;margin-bottom:20px;box-shadow:var(--sh1)}
+.ptitle{font-size:15px;font-weight:700;color:var(--s800);margin-bottom:18px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ptitle svg{width:18px;height:18px;color:var(--g);flex-shrink:0}
+.eform{display:grid;grid-template-columns:140px 1fr 140px 140px auto;gap:12px;align-items:end}
+@media(max-width:900px){.eform{grid-template-columns:1fr 1fr}.eform .eadd{grid-column:1/-1}}
+@media(max-width:500px){.eform{grid-template-columns:1fr}}
+.fl label{display:block;font-size:12px;font-weight:600;color:var(--s600);margin-bottom:6px}
+.fl input{width:100%;padding:10px 13px;border:1.5px solid var(--s200);border-radius:8px;
+  font-family:'DM Sans',sans-serif;font-size:14px;color:var(--s800);background:var(--s50);outline:none;transition:border-color .2s,box-shadow .2s}
+.fl input:focus{border-color:var(--g);background:#fff;box-shadow:0 0 0 3px rgba(22,163,74,.1)}
+.aw{position:relative}
+.aw span{position:absolute;left:11px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:600;color:var(--s500);pointer-events:none}
+.aw input{padding-left:30px}
+.eadd{padding:10px 20px;background:linear-gradient(135deg,var(--g),var(--gd));color:#fff;border:none;
+  border-radius:8px;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:600;cursor:pointer;
+  height:41px;box-shadow:0 2px 10px rgba(22,163,74,.3);transition:all .2s;white-space:nowrap}
+.eadd:hover{transform:translateY(-1px)}
+.eadd:disabled{opacity:.6;cursor:not-allowed;transform:none}
+.ltag{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:20px}
+.ltag.p{background:var(--gl);color:var(--gd)}
+.ltag.n{background:var(--rl);color:var(--rd)}
+.ltag.z{background:var(--s100);color:var(--s500)}
+
+/* Ledger table */
+.lsec{background:#fff;border:1px solid var(--s200);border-radius:var(--rr);box-shadow:var(--sh1);overflow:hidden}
+.lhdr{padding:18px 22px;border-bottom:1px solid var(--s200);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.lhdr h2{font-size:15px;font-weight:700;color:var(--s800);display:flex;align-items:center;gap:8px}
+.lhdr h2 svg{width:18px;height:18px;color:var(--s500)}
+.lacts{display:flex;gap:10px}
+.bpdf{padding:8px 16px;background:linear-gradient(135deg,#dc2626,#991b1b);color:#fff;border:none;
+  border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;
+  box-shadow:0 2px 8px rgba(220,38,38,.25);transition:all .2s}
+.bpdf:hover{transform:translateY(-1px)}
+.bpdf svg{width:15px;height:15px}
+.twrap{overflow-x:auto}
+table.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+table.tbl thead{background:var(--s800);color:#fff}
+table.tbl thead th{padding:13px 16px;text-align:left;font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;white-space:nowrap}
+table.tbl thead th.tr{text-align:right}
+table.tbl tbody tr{border-bottom:1px solid var(--s100);transition:background .12s}
+table.tbl tbody tr:last-child{border-bottom:none}
+table.tbl tbody tr:hover{background:var(--s50)}
+table.tbl td{padding:12px 16px;vertical-align:top;color:var(--s700)}
+table.tbl td.tc-no{color:var(--s400);font-size:12px;font-weight:600;white-space:nowrap}
+table.tbl td.tc-dt{white-space:nowrap;font-size:13px;color:var(--s500)}
+table.tbl td.tc-ds{word-break:break-word;line-height:1.6;max-width:280px}
+table.tbl td.tc-cr{font-family:'JetBrains Mono',monospace;font-weight:600;color:var(--g);white-space:nowrap}
+table.tbl td.tc-db{font-family:'JetBrains Mono',monospace;font-weight:600;color:var(--r);white-space:nowrap}
+table.tbl td.tc-bl{font-family:'JetBrains Mono',monospace;font-weight:700;text-align:right;white-space:nowrap}
+table.tbl td.tc-bl.p{color:var(--gd)}
+table.tbl td.tc-bl.n{color:var(--r)}
+.bb{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;
+  padding:2px 7px;border-radius:20px;vertical-align:middle;margin-left:4px}
+.bb.p{background:var(--gl);color:var(--gd)}
+.bb.n{background:var(--rl);color:var(--rd)}
+.dbtn{background:none;border:none;cursor:pointer;color:var(--s200);transition:color .15s;padding:4px;border-radius:4px}
+.dbtn:hover{color:var(--r);background:var(--rl)}
+.dbtn svg{width:14px;height:14px;display:block}
+.estate{text-align:center;padding:60px 24px;color:var(--s400)}
+.estate svg{width:48px;height:48px;margin-bottom:14px;opacity:.35}
+.estate p{font-size:15px;font-weight:500}
+.estate small{font-size:13px}
+
+/* No company */
+.noco{text-align:center;padding:60px 24px;color:var(--s400)}
+.noco svg{width:56px;height:56px;margin-bottom:14px;opacity:.3}
+.noco p{font-size:16px;font-weight:600;margin-bottom:6px;color:var(--s600)}
+
+/* Modal */
+.mov{position:fixed;inset:0;background:rgba(15,23,42,.6);z-index:200;
+  display:flex;align-items:center;justify-content:center;padding:20px;
+  backdrop-filter:blur(4px);opacity:0;pointer-events:none;transition:opacity .2s}
+.mov.open{opacity:1;pointer-events:all}
+.mod{background:#fff;border-radius:16px;padding:32px;width:100%;max-width:420px;
+  box-shadow:var(--sh2);transform:translateY(20px);transition:transform .25s cubic-bezier(.16,1,.3,1)}
+.mov.open .mod{transform:translateY(0)}
+.mod h3{font-size:18px;font-weight:700;margin-bottom:20px;color:var(--s800)}
+.mod .fg{margin-bottom:16px}
+.mact{display:flex;gap:10px;margin-top:22px}
+.mcanc{flex:1;padding:11px;background:var(--s100);border:1px solid var(--s200);border-radius:8px;
+  font-family:'DM Sans',sans-serif;font-size:14px;font-weight:600;color:var(--s600);cursor:pointer}
+.mcanc:hover{background:var(--s200)}
+.mconf{flex:1;padding:11px;background:linear-gradient(135deg,var(--g),var(--gd));border:none;
+  border-radius:8px;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:600;color:#fff;cursor:pointer;box-shadow:0 2px 8px rgba(22,163,74,.3)}
+.mconf:hover{transform:translateY(-1px)}
+
+/* Footer */
+.afoot{text-align:center;padding:24px;font-size:12px;color:var(--s400);border-top:1px solid var(--s100);margin-top:40px}
+.afoot strong{color:var(--s600)}
+
+/* Toast */
+.tcont{position:fixed;bottom:24px;right:24px;z-index:999;display:flex;flex-direction:column;gap:10px}
+.toast{background:var(--s800);color:#fff;padding:12px 18px;border-radius:10px;font-size:13.5px;font-weight:500;
+  display:flex;align-items:center;gap:8px;max-width:300px;animation:tin .3s cubic-bezier(.16,1,.3,1) both}
+.toast.s{background:var(--gd)}
+.toast.e{background:var(--rd)}
+@keyframes tin{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:translateX(0)}}
+@keyframes tout{to{opacity:0;transform:translateX(30px)}}
+
+/* Spinner inline */
+.sp{width:18px;height:18px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;display:inline-block;vertical-align:middle}
+
+/* ── Print ── */
+@media print{
+  body{background:#fff!important}
+  #guard,.tnav,.sban,.cbar,.epanel,.lacts,.dbtn,.afoot,.np,.bpdf{display:none!important}
+  .amain{max-width:100%;padding:0}
+  .sgrid{page-break-inside:avoid}
+  .lsec{border:none;box-shadow:none}
+  .ph{display:block!important}
+  .pf{display:block!important}
+  table.tbl{font-size:12px}
+  table.tbl thead{background:#1e293b!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  table.tbl td.tc-cr{color:#16a34a!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  table.tbl td.tc-db{color:#dc2626!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .bb.p{background:#dcfce7!important;color:#14532d!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .bb.n{background:#fee2e2!important;color:#7f1d1d!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+.ph{display:none;text-align:center;padding:24px 0 16px;border-bottom:2px solid #16a34a;margin-bottom:20px}
+.ph h1{font-family:'Playfair Display',serif;font-size:26px;color:#14532d}
+.ph p{font-size:13px;color:#64748b;margin-top:4px}
+.pf{display:none;text-align:center;padding:16px 0;border-top:1px solid #e2e8f0;margin-top:20px;font-size:11px;color:#94a3b8}
+</style>
+</head>
+<body>
+
+<!-- ── Auth guard (loading screen) ── -->
+<div id="guard"><div class="g-spin"></div></div>
+
+<!-- ══════════ LOGIN PAGE ══════════ -->
+<div id="lp">
+  <div class="lcard">
+    <div class="lbrand">
+      <div class="llogo">
+        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 11h.01M12 11h.01M15 11h.01M4 7h16a2 2 0 010 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2V9a2 2 0 012-2z"/>
+        </svg>
+      </div>
+      <h1>Smart Ledger</h1>
+      <p>Professional Accounting System</p>
+    </div>
+    <div class="fg">
+      <label>Email Address</label>
+      <input type="email" id="lemail" placeholder="you@example.com" autocomplete="email"/>
+    </div>
+    <div class="fg">
+      <label>Password</label>
+      <input type="password" id="lpass" placeholder="••••••••" autocomplete="current-password"/>
+    </div>
+    <button class="lbtn" id="lbtn" onclick="doLogin()">Sign In</button>
+    <div class="lerr" id="lerr"></div>
+    <p class="lnote">🔒 Session auto-expires after 7 days</p>
+    <div class="ldev">
+      <strong>Smart Ledger</strong> &nbsp;•&nbsp; Made by <strong>Shah Fahad</strong><br>
+      Professional Ledger Management System v2.0
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ APP PAGE ══════════ -->
+<div id="ap">
+  <div class="sban" id="sban">⚠️ Session expires soon — please save your work.</div>
+
+  <!-- Nav -->
+  <nav class="tnav np">
+    <div class="nbrand">
+      <div class="nlogo">
+        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 11h.01M12 11h.01M15 11h.01M4 7h16a2 2 0 010 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2V9a2 2 0 012-2z"/>
+        </svg>
+      </div>
+      <span>Smart Ledger</span>
+    </div>
+    <div class="nright">
+      <div class="nuser">
+        <div class="navt" id="navt">U</div>
+        <span class="nemail" id="nemail"></span>
+      </div>
+      <button class="nlout" onclick="doLogout()">Sign Out</button>
+    </div>
+  </nav>
+
+  <div class="amain">
+
+    <!-- Print header (hidden on screen) -->
+    <div class="ph">
+      <h1>Smart Ledger</h1>
+      <p id="pmeta">Statement</p>
+    </div>
+
+    <!-- Company bar -->
+    <div class="cbar np">
+      <label>📂 Ledger / Company:</label>
+      <select class="csel" id="csel" onchange="switchCo()">
+        <option value="">— Select or create a company —</option>
+      </select>
+      <button class="btnco" onclick="openAddCo()">+ New Company</button>
+    </div>
+
+    <!-- Summary cards -->
+    <div class="sgrid">
+      <div class="scard cr">
+        <div class="slbl">Total Credits</div>
+        <div class="sval" id="sCr">Rs 0</div>
+      </div>
+      <div class="scard db">
+        <div class="slbl">Total Debits</div>
+        <div class="sval" id="sDb">Rs 0</div>
+      </div>
+      <div class="scard bl" id="sBal">
+        <div class="slbl">Net Balance</div>
+        <div class="sval" id="sBalV">Rs 0</div>
+        <div class="bind" id="sInd" style="display:none"></div>
+      </div>
+    </div>
+
+    <!-- Entry panel -->
+    <div class="epanel np" id="epanel" style="display:none">
+      <div class="ptitle">
+        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+        </svg>
+        Add New Entry
+        <span id="ltag" class="ltag" style="display:none"></span>
+      </div>
+      <div class="eform">
+        <div class="fl">
+          <label>Date</label>
+          <input type="date" id="edate"/>
+        </div>
+        <div class="fl">
+          <label>Description</label>
+          <input type="text" id="edesc" placeholder="e.g. Payment received, Invoice #123" maxlength="300"/>
+        </div>
+        <div class="fl">
+          <label>Credit (Rs)</label>
+          <div class="aw"><span>Rs</span><input type="number" id="ecr" placeholder="0" min="0" step="any" oninput="updLive()"/></div>
+        </div>
+        <div class="fl">
+          <label>Debit (Rs)</label>
+          <div class="aw"><span>Rs</span><input type="number" id="edb" placeholder="0" min="0" step="any" oninput="updLive()"/></div>
+        </div>
+        <button class="eadd" id="eadd" onclick="addEntry()">Add Entry</button>
+      </div>
+    </div>
+
+    <!-- Ledger -->
+    <div class="lsec" id="lsec" style="display:none">
+      <div class="lhdr">
+        <h2>
+          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18M10 4v16M14 4v16"/>
+          </svg>
+          <span id="ltitle">Ledger</span>
+        </h2>
+        <div class="lacts">
+          <button class="bpdf" onclick="printL()">
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+            </svg>
+            Print / PDF
+          </button>
+        </div>
+      </div>
+      <div class="twrap">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Date</th>
+              <th>Description</th>
+              <th>Credit</th>
+              <th>Debit</th>
+              <th class="tr">Balance</th>
+              <th class="np" style="width:40px"></th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div id="estate" class="estate" style="display:none">
+        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+        </svg>
+        <p>No entries yet</p>
+        <small>Add your first entry using the form above</small>
+      </div>
+    </div>
+
+    <!-- No company selected -->
+    <div class="noco" id="noco">
+      <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+      </svg>
+      <p>Select or create a company to begin</p>
+      <small>Use the dropdown above or click "+ New Company"</small>
+    </div>
+
+    <!-- Print footer -->
+    <div class="pf">Smart Ledger &nbsp;|&nbsp; <span id="pdate"></span></div>
+
+  </div><!-- /amain -->
+
+  <footer class="afoot np">
+    <strong>Smart Ledger</strong> &nbsp;•&nbsp; Made with ❤️ by <strong>Shah Fahad</strong> &nbsp;•&nbsp; Professional Ledger Management System v2.0
+  </footer>
+</div><!-- /ap -->
+
+<!-- Add Company Modal -->
+<div class="mov" id="comod">
+  <div class="mod">
+    <h3>➕ Add Company / Person</h3>
+    <div class="fg">
+      <label>Name</label>
+      <input type="text" id="coname" placeholder="e.g. ABC Traders, Ali Khan" maxlength="80"/>
+    </div>
+    <div class="fg">
+      <label>Type / Note (optional)</label>
+      <input type="text" id="conote" placeholder="e.g. Supplier, Client, Partner"/>
+    </div>
+    <div class="mact">
+      <button class="mcanc" onclick="closeMod('comod')">Cancel</button>
+      <button class="mconf" onclick="addCo()">Create</button>
+    </div>
+  </div>
+</div>
+
+<div class="tcont" id="tcont"></div>
+
+<script>
+// ══════════════════════════════════
+//  FIREBASE CONFIG
+// ══════════════════════════════════
+const firebaseConfig = {
+  apiKey: "AIzaSyDuxLwKeNlEkacV0NM_20RwRsMzXQjzkk8",
+  authDomain: "smart-ledger-1.firebaseapp.com",
+  projectId: "smart-ledger-1",
+  storageBucket: "smart-ledger-1.firebasestorage.app",
+  messagingSenderId: "569695064592",
+  appId: "1:569695064592:web:9ed6d0e8fb5d627129f095"
+};
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db   = firebase.firestore();
+
+// ══════════════════════════════════
+//  URL ROUTING  ?tab=login | ?tab=ledger
+// ══════════════════════════════════
+const getTab = () => new URLSearchParams(location.search).get('tab') || 'ledger';
+const setTab = t  => { const u = new URL(location.href); u.searchParams.set('tab',t); history.replaceState(null,'',u); };
+
+// ══════════════════════════════════
+//  SESSION — 7-day expiry
+// ══════════════════════════════════
+const SK   = 'sl_ts';
+const SES  = 7*24*60*60*1000;
+const WARN = 24*60*60*1000;
+const setTs   = () => localStorage.setItem(SK, Date.now());
+const clrTs   = () => localStorage.removeItem(SK);
+const sesSt   = () => {
+  const ts = +localStorage.getItem(SK);
+  if (!ts) return 'none';
+  const age = Date.now()-ts;
+  if (age > SES)       return 'expired';
+  if (age > SES-WARN)  return 'warn';
+  return 'ok';
+};
+
+// ══════════════════════════════════
+//  STATE
+// ══════════════════════════════════
+let CU   = null;   // current user
+let COID = null;   // current company id
+let unsub= null;   // firestore listener
+
+// ══════════════════════════════════
+//  AUTH OBSERVER
+// ══════════════════════════════════
+auth.onAuthStateChanged(async user => {
+  const guard = document.getElementById('guard');
+  if (user) {
+    const st = sesSt();
+    if (st === 'expired') { clrTs(); await auth.signOut(); guard.classList.add('done'); return; }
+    if (st === 'none') setTs();
+    CU = user;
+    setTab('ledger');
+    showApp(user);
+    if (st === 'warn') document.getElementById('sban').style.display='flex';
+  } else {
+    goLogin();
+  }
+  guard.classList.add('done');
+});
+
+function goLogin(){
+  setTab('login');
+  document.getElementById('lp').classList.add('on');
+  document.getElementById('ap').classList.remove('on');
+  // Reset login button in case it was in loading state
+  const b = document.getElementById('lbtn');
+  b.innerHTML='Sign In'; b.disabled=false;
+}
+function showApp(user){
+  document.getElementById('lp').classList.remove('on');
+  document.getElementById('ap').classList.add('on');
+  document.getElementById('navt').textContent  = (user.email||'U')[0].toUpperCase();
+  document.getElementById('nemail').textContent = user.email;
+  loadCos();
+}
+
+// ══════════════════════════════════
+//  LOGIN / LOGOUT
+// ══════════════════════════════════
+async function doLogin(){
+  const email = document.getElementById('lemail').value.trim();
+  const pass  = document.getElementById('lpass').value;
+  const btn   = document.getElementById('lbtn');
+  const err   = document.getElementById('lerr');
+  err.style.display='none';
+  if(!email||!pass){showLE('Please enter email and password.');return;}
+  btn.innerHTML='<span class="sp"></span> Signing in…'; btn.disabled=true;
+  try{
+    await auth.signInWithEmailAndPassword(email,pass);
+    setTs();
+  }catch(e){
+    btn.innerHTML='Sign In'; btn.disabled=false;
+    const m={'auth/user-not-found':'No account found with this email.',
+             'auth/wrong-password':'Incorrect password.',
+             'auth/invalid-email':'Please enter a valid email address.',
+             'auth/too-many-requests':'Too many attempts. Please wait.',
+             'auth/invalid-credential':'Invalid email or password.'};
+    showLE(m[e.code]||'Login failed: '+e.message);
+  }
+}
+function showLE(msg){const e=document.getElementById('lerr');e.textContent=msg;e.style.display='block';}
+
+async function doLogout(){
+  if(unsub){unsub();unsub=null;}
+  clrTs();
+  await auth.signOut();
+}
+
+document.getElementById('lemail').addEventListener('keydown', e=>{if(e.key==='Enter') document.getElementById('lpass').focus();});
+document.getElementById('lpass').addEventListener('keydown',  e=>{if(e.key==='Enter') doLogin();});
+
+// ══════════════════════════════════
+//  COMPANIES
+// ══════════════════════════════════
+async function loadCos(){
+  const s=document.getElementById('csel');
+  s.innerHTML='<option value="">— Select or create a company —</option>';
+  try{
+    const snap=await db.collection(`users/${CU.uid}/companies`).orderBy('name').get();
+    snap.forEach(d=>{
+      const o=document.createElement('option');
+      o.value=d.id; o.textContent=d.data().name;
+      s.appendChild(o);
+    });
+  }catch(e){toast('Could not load companies','e');}
+}
+function openAddCo(){
+  document.getElementById('coname').value='';
+  document.getElementById('conote').value='';
+  openMod('comod');
+}
+async function addCo(){
+  const name=document.getElementById('coname').value.trim();
+  const note=document.getElementById('conote').value.trim();
+  if(!name){toast('Please enter a name','e');return;}
+  try{
+    const ref=await db.collection(`users/${CU.uid}/companies`).add({name,note,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+    closeMod('comod');
+    await loadCos();
+    document.getElementById('csel').value=ref.id;
+    switchCo();
+    toast('"'+name+'" created!','s');
+  }catch(e){toast('Error: '+e.message,'e');}
+}
+function switchCo(){
+  if(unsub){unsub();unsub=null;}
+  const val=document.getElementById('csel').value;
+  if(!val){
+    COID=null;
+    document.getElementById('noco').style.display='block';
+    document.getElementById('epanel').style.display='none';
+    document.getElementById('lsec').style.display='none';
+    resetSum();return;
+  }
+  COID=val;
+  const name=document.getElementById('csel').selectedOptions[0].textContent;
+  document.getElementById('ltitle').textContent=name+' — Ledger';
+  document.getElementById('noco').style.display='none';
+  document.getElementById('epanel').style.display='block';
+  document.getElementById('lsec').style.display='block';
+  listenE();
+}
+
+// ══════════════════════════════════
+//  ENTRIES — real-time, newest first
+//  Running balance computed chronologically
+// ══════════════════════════════════
+function listenE(){
+  const path=`users/${CU.uid}/companies/${COID}/entries`;
+  unsub=db.collection(path).orderBy('date','desc')
+    .onSnapshot(snap=>{
+      render(snap.docs.map(d=>({id:d.id,...d.data()})));
+    },err=>toast('Error: '+err.message,'e'));
+}
+
+function render(entries){
+  const tbody=document.getElementById('tbody');
+  const est  =document.getElementById('estate');
+  tbody.innerHTML='';
+
+  if(!entries.length){est.style.display='block';resetSum();return;}
+  est.style.display='none';
+
+  // Compute running balance oldest→newest
+  const chrono=[...entries].reverse();
+  let running=0;
+  const runArr=chrono.map(e=>{
+    running+=(parseFloat(e.credit)||0)-(parseFloat(e.debit)||0);
+    return running;
+  });
+
+  const totCr=chrono.reduce((s,e)=>s+(parseFloat(e.credit)||0),0);
+  const totDb=chrono.reduce((s,e)=>s+(parseFloat(e.debit)||0),0);
+  const finalBal=runArr.at(-1)||0;
+
+  // Render newest first (entries is desc) with correct running balance
+  const n=entries.length;
+  entries.forEach((e,i)=>{
+    const ci   =n-1-i;              // index in chrono / runArr
+    const bal  =runArr[ci];
+    const cr   =parseFloat(e.credit)||0;
+    const db2  =parseFloat(e.debit)||0;
+    const isPos=bal>=0;
+
+    // Badge: "Receivable" if positive (you are owed), "Payable" if negative (you owe)
+    const badge=`<span class="bb ${isPos?'p':'n'}">${isPos?'▲ Receivable':'▼ Payable'}</span>`;
+
+    const tr=document.createElement('tr');
+    tr.innerHTML=`
+      <td class="tc-no">${n-i}</td>
+      <td class="tc-dt">${fmtDate(e.date)}</td>
+      <td class="tc-ds">${esc(e.description||'—')}</td>
+      <td class="tc-cr">${cr?'Rs '+fmt(cr):'—'}</td>
+      <td class="tc-db">${db2?'Rs '+fmt(db2):'—'}</td>
+      <td class="tc-bl ${isPos?'p':'n'}">Rs ${fmt(Math.abs(bal))}${badge}</td>
+      <td class="np" style="text-align:center">
+        <button class="dbtn" onclick="delEntry('${e.id}')" title="Delete">
+          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+          </svg>
+        </button>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+
+  // Update summary
+  document.getElementById('sCr').textContent  ='Rs '+fmt(totCr);
+  document.getElementById('sDb').textContent  ='Rs '+fmt(totDb);
+  document.getElementById('sBalV').textContent='Rs '+fmt(Math.abs(finalBal));
+
+  const bc =document.getElementById('sBal');
+  const ind=document.getElementById('sInd');
+  bc.classList.remove('bpos','bneg');
+  ind.style.display='inline-flex';
+
+  if(finalBal>0){
+    bc.classList.add('bpos');
+    ind.className='bind p';
+    ind.textContent='▲ Positive — Others owe you money';
+  }else if(finalBal<0){
+    bc.classList.add('bneg');
+    ind.className='bind n';
+    ind.textContent='▼ Negative — You owe money to others';
+  }else{
+    ind.style.display='none';
+  }
+}
+
+function resetSum(){
+  ['sCr','sDb','sBalV'].forEach(id=>document.getElementById(id).textContent='Rs 0');
+  document.getElementById('sBal').classList.remove('bpos','bneg');
+  document.getElementById('sInd').style.display='none';
+}
+
+// ══════════════════════════════════
+//  ADD ENTRY
+// ══════════════════════════════════
+document.addEventListener('DOMContentLoaded',()=>{
+  document.getElementById('edate').value=todayStr();
+});
+function todayStr(){
+  const d=new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+async function addEntry(){
+  if(!COID){toast('Select a company first','e');return;}
+  const date=document.getElementById('edate').value;
+  const desc=document.getElementById('edesc').value.trim();
+  const cr  =parseFloat(document.getElementById('ecr').value)||0;
+  const db2 =parseFloat(document.getElementById('edb').value)||0;
+  if(!date)           {toast('Please select a date','e');return;}
+  if(!desc)           {toast('Please enter a description','e');return;}
+  if(!cr&&!db2)       {toast('Enter a credit or debit amount','e');return;}
+  if(cr&&db2)         {toast('Enter credit OR debit — not both','e');return;}
+  if(cr<0||db2<0)     {toast('Amount cannot be negative','e');return;}
+
+  const btn=document.getElementById('eadd');
+  btn.innerHTML='<span class="sp"></span>'; btn.disabled=true;
+  try{
+    await db.collection(`users/${CU.uid}/companies/${COID}/entries`).add({
+      date,description:desc,credit:cr,debit:db2,
+      createdAt:firebase.firestore.FieldValue.serverTimestamp()
+    });
+    document.getElementById('edesc').value='';
+    document.getElementById('ecr').value='';
+    document.getElementById('edb').value='';
+    document.getElementById('ltag').style.display='none';
+    toast('Entry added!','s');
+  }catch(e){toast('Failed: '+e.message,'e');}
+  finally{btn.innerHTML='Add Entry';btn.disabled=false;}
+}
+document.getElementById('edesc').addEventListener('keydown',e=>{if(e.key==='Enter') document.getElementById('ecr').focus();});
+
+// ══════════════════════════════════
+//  DELETE ENTRY
+// ══════════════════════════════════
+async function delEntry(id){
+  if(!confirm('Delete this entry? This cannot be undone.')) return;
+  try{
+    await db.doc(`users/${CU.uid}/companies/${COID}/entries/${id}`).delete();
+    toast('Entry deleted','s');
+  }catch(e){toast('Delete failed: '+e.message,'e');}
+}
+
+// ══════════════════════════════════
+//  LIVE PREVIEW TAG
+// ══════════════════════════════════
+function updLive(){
+  const cr=parseFloat(document.getElementById('ecr').value)||0;
+  const db2=parseFloat(document.getElementById('edb').value)||0;
+  const t=document.getElementById('ltag');
+  if(!cr&&!db2){t.style.display='none';return;}
+  t.style.display='inline-flex';
+  const d=cr-db2;
+  if(d>0)      {t.className='ltag p';t.textContent='▲ +Rs '+fmt(d)+' Credit';}
+  else if(d<0) {t.className='ltag n';t.textContent='▼ Rs '+fmt(Math.abs(d))+' Debit';}
+  else         {t.className='ltag z';t.textContent='Net Zero';}
+}
+
+// ══════════════════════════════════
+//  PRINT
+// ══════════════════════════════════
+function printL(){
+  const name=document.getElementById('csel').selectedOptions[0]?.textContent||'';
+  const now=new Date().toLocaleDateString('en-PK',{day:'2-digit',month:'long',year:'numeric'});
+  document.getElementById('pmeta').textContent='Company: '+name+'  |  Date: '+now;
+  document.getElementById('pdate').textContent=now;
+  window.print();
+}
+
+// ══════════════════════════════════
+//  MODAL
+// ══════════════════════════════════
+function openMod(id){
+  document.getElementById(id).classList.add('open');
+  setTimeout(()=>{const i=document.querySelector('#'+id+' input');if(i) i.focus();},150);
+}
+function closeMod(id){document.getElementById(id).classList.remove('open');}
+document.querySelectorAll('.mov').forEach(el=>el.addEventListener('click',e=>{if(e.target===el) el.classList.remove('open');}));
+document.getElementById('coname').addEventListener('keydown',e=>{if(e.key==='Enter') document.getElementById('conote').focus();});
+document.getElementById('conote').addEventListener('keydown',e=>{if(e.key==='Enter') addCo();});
+
+// ══════════════════════════════════
+//  TOAST
+// ══════════════════════════════════
+function toast(msg,type=''){
+  const c=document.getElementById('tcont');
+  const t=document.createElement('div');
+  t.className='toast '+(type==='s'?'s':type==='e'?'e':'');
+  t.innerHTML='<span>'+(type==='s'?'✓':type==='e'?'✕':'ℹ')+'</span> '+esc(msg);
+  c.appendChild(t);
+  setTimeout(()=>{t.style.animation='tout .3s forwards';setTimeout(()=>t.remove(),300);},3000);
+}
+
+// ══════════════════════════════════
+//  UTILS
+// ══════════════════════════════════
+function fmt(n){return Number(n).toLocaleString('en-PK',{minimumFractionDigits:0,maximumFractionDigits:2});}
+function fmtDate(d){
+  if(!d) return '—';
+  try{return new Date(d+'T00:00:00').toLocaleDateString('en-PK',{day:'2-digit',month:'short',year:'numeric'});}
+  catch{return d;}
+}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+</script>
+</body>
+</html>
